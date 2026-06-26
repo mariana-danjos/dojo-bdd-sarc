@@ -11,6 +11,13 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class AllocationSteps {
+    
+    private static final String COLLABORATOR_ID = "10002020";
+    private static final String OTHER_COLLABORATOR_ID = "20002026";
+    private static final String NOTEBOOK_ID = "CEPES1983";
+    private static final String LAB_ID = "411";
+    private static final String ROOM_ID = "512";
+    private static final LocalDate DATE = LocalDate.of(2026, 6, 12);
 
     private CollaboratorRepository collaboratorRepo;
     private ResourceRepository resourceRepo;
@@ -38,82 +45,61 @@ public class AllocationSteps {
         exceptionTriggered = null;
     }
 
-    @Given("that the collaborator {string} wants to allocate the notebook {string}")
-    public void that_the_collaborator_wants_to_allocate_the_notebook(String collaboratorId, String resourceId) {
-        selectCollaboratorAndResource(collaboratorId, resourceId);
+    @Given("a collaborator wants to allocate an available notebook")
+    public void a_collaborator_wants_to_allocate_an_available_notebook() {
+        currentCollaborator = findCollaborator(COLLABORATOR_ID);
+        currentResource = findResource(NOTEBOOK_ID);
     }
 
-    @Given("that the collaborator {string} wants to allocate the room {string}")
-    public void that_the_collaborator_wants_to_allocate_the_room(String collaboratorId, String resourceId) {
-        selectCollaboratorAndResource(collaboratorId, resourceId);
+    @Given("a notebook is already reserved for a given day")
+    public void a_notebook_is_already_reserved_for_a_given_day() {
+        currentResource = findResource(NOTEBOOK_ID);
+        allocationDate = DATE;
+        allocationService.allocateResource(findCollaborator(COLLABORATOR_ID), currentResource, allocationDate);
     }
 
-    @Given("that the collaborator {string} wants to allocate the lab {string}")
-    public void that_the_collaborator_wants_to_allocate_the_lab(String collaboratorId, String resourceId) {
-        selectCollaboratorAndResource(collaboratorId, resourceId);
-    }
-
-    @Given("that the collaborator {string} already reserved the notebook {string} for {string}")
-    public void that_the_collaborator_already_reserved_the_notebook_for(String collaboratorId, String resourceId, String date) {
-        reserveExistingAllocation(collaboratorId, resourceId, date);
-    }
-
-    @Given("that the collaborator {string} already reserved the room {string} for {string}")
-    public void that_the_collaborator_already_reserved_the_room_for(String collaboratorId, String resourceId, String date) {
-        reserveExistingAllocation(collaboratorId, resourceId, date);
-    }
-
-    @Given("that the collaborator {string} already reserved the lab {string} for {string}")
-    public void that_the_collaborator_already_reserved_the_lab_for(String collaboratorId, String resourceId, String date) {
-        reserveExistingAllocation(collaboratorId, resourceId, date);
-    }
-
-    @Given("that the collaborator {string} wants to allocate the same notebook")
-    public void that_the_collaborator_wants_to_allocate_the_same_notebook(String collaboratorId) {
-        currentCollaborator = collaboratorRepo.findById(collaboratorId).orElseThrow();
+    @Given("another collaborator wants to allocate the same notebook")
+    public void another_collaborator_wants_to_allocate_the_same_notebook() {
         if (currentResource == null) {
-            throw new IllegalStateException("A resource should already be selected before reusing it.");
+            throw new IllegalStateException("A resource should already be reserved before reusing it.");
         }
+        currentCollaborator = findCollaborator(OTHER_COLLABORATOR_ID);
     }
 
-    @Given("the collaborator {string} wants to allocate the same notebook")
-    public void the_collaborator_wants_to_allocate_the_same_notebook_without_that(String collaboratorId) {
-        that_the_collaborator_wants_to_allocate_the_same_notebook(collaboratorId);
+    @Given("a collaborator already reserved a lab for a given day")
+    public void a_collaborator_already_reserved_a_lab_for_a_given_day() {
+        reserveForDefaultCollaborator(LAB_ID);
     }
 
-    @Given("they also want to allocate the notebook {string}")
-    public void they_also_want_to_allocate_the_notebook(String resourceId) {
-        if (currentCollaborator == null) {
-            throw new IllegalStateException("A collaborator should already be selected before allocating another resource.");
-        }
-        currentResource = resourceRepo.findById(resourceId).orElseThrow();
+    @Given("a collaborator already reserved a notebook for a given day")
+    public void a_collaborator_already_reserved_a_notebook_for_a_given_day() {
+        reserveForDefaultCollaborator(NOTEBOOK_ID);
     }
 
-    @Given("they also want to allocate the room {string}")
-    public void they_also_want_to_allocate_the_room(String resourceId) {
-        if (currentCollaborator == null) {
-            throw new IllegalStateException("A collaborator should already be selected before allocating another resource.");
-        }
-        currentResource = resourceRepo.findById(resourceId).orElseThrow();
+    @Given("they also want to allocate a notebook")
+    public void they_also_want_to_allocate_a_notebook() {
+        selectAdditionalResource(NOTEBOOK_ID);
     }
 
-    @Given("they also want to allocate the lab {string}")
-    public void they_also_want_to_allocate_the_lab(String resourceId) {
-        if (currentCollaborator == null) {
-            throw new IllegalStateException("A collaborator should already be selected before allocating another resource.");
-        }
-        currentResource = resourceRepo.findById(resourceId).orElseThrow();
+    @Given("they also want to allocate a lab")
+    public void they_also_want_to_allocate_a_lab() {
+        selectAdditionalResource(LAB_ID);
     }
 
-    @When("they request the reservation for the date {string}")
-    public void they_request_the_reservation_for_the_date(String date) {
-        allocationDate = LocalDate.parse(date);
+    @Given("they also want to allocate a room")
+    public void they_also_want_to_allocate_a_room() {
+        selectAdditionalResource(ROOM_ID);
+    }
 
-        try {
-            confirmedAllocation = allocationService.allocateResource(currentCollaborator, currentResource, allocationDate);
-        } catch (Exception e) {
-            exceptionTriggered = e;
-        }
+    @When("they request the reservation for a given day")
+    public void they_request_the_reservation_for_a_given_day() {
+        allocationDate = DATE;
+        attemptReservation();
+    }
+
+    @When("they request the reservation for that same day")
+    public void they_request_the_reservation_for_that_same_day() {
+        attemptReservation();
     }
 
     @Then("the system should successfully confirm the allocation")
@@ -130,16 +116,32 @@ public class AllocationSteps {
                 "A exceção deveria ser do tipo BusinessRuleException.");
     }
 
-    private void selectCollaboratorAndResource(String collaboratorId, String resourceId) {
-        currentCollaborator = collaboratorRepo.findById(collaboratorId).orElseThrow();
-        currentResource = resourceRepo.findById(resourceId).orElseThrow();
+    private void reserveForDefaultCollaborator(String resourceId) {
+        currentCollaborator = findCollaborator(COLLABORATOR_ID);
+        allocationDate = DATE;
+        allocationService.allocateResource(currentCollaborator, findResource(resourceId), allocationDate);
     }
 
-    private void reserveExistingAllocation(String collaboratorId, String resourceId, String date) {
-        selectCollaboratorAndResource(collaboratorId, resourceId);
-        allocationDate = LocalDate.parse(date);
-        allocationService.allocateResource(currentCollaborator, currentResource, allocationDate);
-        confirmedAllocation = null;
-        exceptionTriggered = null;
+    private void selectAdditionalResource(String resourceId) {
+        if (currentCollaborator == null) {
+            throw new IllegalStateException("A collaborator should already be selected before allocating another resource.");
+        }
+        currentResource = findResource(resourceId);
+    }
+
+    private void attemptReservation() {
+        try {
+            confirmedAllocation = allocationService.allocateResource(currentCollaborator, currentResource, allocationDate);
+        } catch (Exception e) {
+            exceptionTriggered = e;
+        }
+    }
+
+    private Collaborator findCollaborator(String collaboratorId) {
+        return collaboratorRepo.findById(collaboratorId).orElseThrow();
+    }
+
+    private Resource findResource(String resourceId) {
+        return resourceRepo.findById(resourceId).orElseThrow();
     }
 }
